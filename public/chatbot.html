@@ -1031,8 +1031,19 @@ function parseMarkdownTableRow(line) {
   return cells.length >= 2 ? cells : null;
 }
 
+function normalizeReplyAnchors(value) {
+  return String(value).replace(/<a\\b[^>]*\\bhref\\s*=\\s*(['"])(https?:\\/\\/[^'"]+|mailto:[^'"]+)\\1[^>]*>([\\s\\S]*?)<\\/a>/gi, '[$3]($2)');
+}
+
+function renderSafeReplyLinks(value) {
+  return value.replace(/\\[([^\\]]+)\\]\\((https?:\\/\\/[^\\s)]+|mailto:[^\\s)]+)\\)/g, (match, label, url) => {
+    const external = /^https?:\\/\\//i.test(url);
+    return '<a href="' + url + '"' + (external ? ' target="_blank" rel="noopener noreferrer"' : '') + '>' + label + '</a>';
+  });
+}
+
 function formatInlineReply(value) {
-  return escapeHtml(value)
+  return renderSafeReplyLinks(escapeHtml(value))
     .replace(/\x60([^\x60]+)\x60/g, '<code>$1</code>')
     .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
     .replace(/~~(.+?)~~/g, '<s>$1</s>')
@@ -1061,7 +1072,7 @@ function formatReplyTableCards(headers, rows) {
 
 function formatReply(raw) {
   // Convert only known presentation tags; keep all other HTML escaped.
-  const normalized = String(raw).replace(/\\([*_~])/g, '$1')
+  const normalized = normalizeReplyAnchors(raw).replace(/\\([*_~])/g, '$1')
     .replace(/<\s*(strong|b)\s*>/gi, '**')
     .replace(/<\s*\/\s*(strong|b)\s*>/gi, '**')
     .replace(/<\s*(em|i)\s*>/gi, '*')
@@ -1101,7 +1112,7 @@ function formatReply(raw) {
     }
   }
 
-  const rendered = escapeHtml(formattedLines.join('\n'))
+  const rendered = renderSafeReplyLinks(escapeHtml(formattedLines.join('\n')))
     .replace(/\x60([^\x60]+)\x60/g, '<code>$1</code>')
     .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
     .replace(/~~(.+?)~~/g, '<s>$1</s>')
