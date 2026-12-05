@@ -1032,12 +1032,12 @@ function parseMarkdownTableRow(line) {
 }
 
 function normalizeReplyAnchors(value) {
-  return String(value).replace(/<a\\b[^>]*\\bhref\\s*=\\s*(['"])(https?:\\/\\/[^'"]+|mailto:[^'"]+)\\1[^>]*>([\\s\\S]*?)<\\/a>/gi, '[$3]($2)');
+  return String(value).replace(/<a\b[^>]*\bhref\s*=\s*(['"])(https?:\/\/[^'"]+|mailto:[^'"]+)\1[^>]*>([\s\S]*?)<\/a>/gi, '[$3]($2)');
 }
 
 function renderSafeReplyLinks(value) {
-  return value.replace(/\\[([^\\]]+)\\]\\((https?:\\/\\/[^\\s)]+|mailto:[^\\s)]+)\\)/g, (match, label, url) => {
-    const external = /^https?:\\/\\//i.test(url);
+  return value.replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+|mailto:[^\s)]+)\)/g, (match, label, url) => {
+    const external = /^https?:\/\//i.test(url);
     return '<a href="' + url + '"' + (external ? ' target="_blank" rel="noopener noreferrer"' : '') + '>' + label + '</a>';
   });
 }
