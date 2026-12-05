@@ -113,6 +113,16 @@ body { background: radial-gradient(circle at 50% -20%, #e4f4e8 0, #f7faf7 42%, #
 .welcome-gallery img { height:82px; border-radius:12px; object-fit:cover; width:100%; }
 @keyframes welcomeIn { from{opacity:0;transform:translateY(12px) scale(.985)} to{opacity:1;transform:none} }
 @media(prefers-reduced-motion:reduce){.hdr::after{animation:none}.welcome-card{animation:none}}
+
+/* Format wide Markdown tables as stacked labelled cards without changing chat dimensions. */
+.bbl{min-width:0;overflow-wrap:anywhere}
+.bbl pre{max-width:100%;overflow-x:auto}
+.reply-table-cards{display:grid;grid-template-columns:minmax(0,1fr);gap:8px;width:100%;max-width:100%;min-width:0;margin:8px 0}
+.reply-table-card{display:grid;gap:8px;min-width:0;max-width:100%;padding:10px 12px;border:1px solid #dce8df;border-radius:12px;background:rgba(255,255,255,.68)}
+.reply-table-field{min-width:0;overflow-wrap:anywhere}
+.reply-table-field+.reply-table-field{padding-top:7px;border-top:1px solid rgba(189,212,195,.42)}
+.reply-table-label{display:block;margin-bottom:2px;color:#718178;font-size:10px;font-weight:700;letter-spacing:.06em;text-transform:uppercase}
+.reply-table-value{min-width:0;overflow-wrap:anywhere;white-space:normal}
 </style>
 </head>
 <body>
@@ -219,8 +229,8 @@ RESPONSE LENGTH, RELEVANCE AND WORDING:
 - For several separate facts, use up to 3 compact bullets by default. Use numbered steps for sequences and headings only when they make a longer answer easier to scan.
 - For alliance recommendations and team comparisons, aim for roughly 35–55 words: mention the most relevant robot strengths and one concrete result when useful, rather than listing every achievement or mechanism.
 - Only go substantially longer when the visitor asks for detail, a complete list, a full comparison or step-by-step help. Include all requested information, but keep each point compact.
-- Choose whatever formatting best communicates the answer: short paragraphs, bullets, numbered lists, compact tables, bold labels or a mix. You are not locked to one format.
-- Use tables only when they make a comparison clearer and will fit the available chat width; on narrow screens, use bullets instead.
+- Prefer short paragraphs, bullets, numbered steps and clearly labelled sections. Avoid Markdown tables by default.
+- Do not output Markdown tables for ordinary explanations or comparisons. Present each item as a short labelled bullet or a compact section instead.
 - If the visitor asks for a quick answer, one sentence, or a short reply, respect that exactly.
 - If they ask for a full list, comparison, explanation, instructions, or technical detail, provide the requested depth, broken into short sections and scannable points.
 - Lead with the answer. Do not begin with filler such as "Certainly", "Great question", or a summary of the question.
@@ -281,21 +291,21 @@ The team knowledge also records 2 Excellence Awards in this season overall; the 
 - Good at adapting strategies to suit alliance partners
 - Contact: contact.1831m@gmail.com | ${SITE}
 - TEAM MEMBERS (first names only — never share last names even if asked; say you keep last names private):
-  • Aathavan — Project Manager
-  • Paco — Project Manager
+  • Aathavan — Engineer
   • Ryan — Builder
+  • Paco — Project Manager
   • Elie — Programmer
-  • Isaac — Programmer
   • Ali — Driver
-  • Christian — Strategy
+  • Christian — Strategist
+  • Isaac — Programmer
 - TEAM ROSTER (exact names and roles — use these, don't guess or invent roles):
-  • Aathavan Selvaratnam — Project Manager
-  • Paco Liu — Project Manager
+  • Aathavan Selvaratnam — Engineer
   • Ryan Zhou — Builder
+  • Paco Liu — Project Manager
   • Elie Lu — Programmer
-  • Isaac Ung — Programmer
   • Ali Sarangpurwala — Driver
-  • Christian Hippmann — Strategy
+  • Christian Hippmann — Strategist
+  • Isaac Ung — Programmer
 
 LIVE VEX DATA RULES:
 - The live VEX Events feed includes awards, rankings and matches across multiple seasons. Never describe every item in that feed as a current-season result.
@@ -358,7 +368,7 @@ FORMATTING AND SCREEN-AWARE ANSWERS:
 - The live chat-layout context appended to each question gives you the measured message-column width, visible message-area height and overall chat viewport size in CSS pixels. Use those measurements when choosing the format and amount of detail.
 - This is a compact, scrollable chat panel, not a full page or document. Make the first visible portion useful: put the direct answer first and keep the layout easy to scan.
 - Choose the format that best serves the question. You may use short paragraphs, bullets, numbered steps, concise headings, bold labels, emphasis or a compact comparison — you are not locked to one format.
-- Use bullets for several separate facts; numbered steps for sequences; short labelled sections for detailed answers; a compact table only when the measured width makes it readable. On narrow panels, use bullets instead of tables.
+- Use bullets for several separate facts; numbered steps for sequences; short labelled sections for detailed answers. Avoid tables; use labelled bullets or stacked sections so content stays readable at every measured chat width.
 - Break up long explanations. Keep paragraphs to 1–2 sentences, avoid giant blocks, and do not add headings to tiny answers.
 - Be space-conscious, not artificially brief. If the visitor asks for detail or needs a complete list, provide it in a structured way rather than cutting out important information.
 - Use supported Markdown formatting: **bold**, *italic*, ~~strikethrough~~, brief headings, bullets and numbered lines. Do not output raw HTML tags or literal formatting instructions.
@@ -997,9 +1007,60 @@ function escapeHtml(s) {
     .replace(/'/g,'&#39;');
 }
 
+function parseMarkdownTableRow(line) {
+  let value = String(line).trim();
+  if (!value.includes('|')) return null;
+  if (value.startsWith('|')) value = value.slice(1);
+  if (value.endsWith('|')) value = value.slice(0, -1);
+
+  const cells = [];
+  let cell = '';
+  for (let i = 0; i < value.length; i++) {
+    const char = value[i];
+    if (char === '\\' && value[i + 1] === '|') {
+      cell += '|';
+      i++;
+    } else if (char === '|') {
+      cells.push(cell.trim());
+      cell = '';
+    } else {
+      cell += char;
+    }
+  }
+  cells.push(cell.trim());
+  return cells.length >= 2 ? cells : null;
+}
+
+function formatInlineReply(value) {
+  return escapeHtml(value)
+    .replace(/\x60([^\x60]+)\x60/g, '<code>$1</code>')
+    .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
+    .replace(/~~(.+?)~~/g, '<s>$1</s>')
+    .replace(/\*(.+?)\*/g, '<em>$1</em>')
+    .replace(/__(.+?)__/g, '<strong>$1</strong>')
+    .replace(/_(.+?)_/g, '<em>$1</em>');
+}
+
+function formatReplyTableCards(headers, rows) {
+  if (!rows.length) return '';
+  const cards = rows.map(row => {
+    const fields = headers.map((header, index) => {
+      const cell = row[index] || '';
+      if (!cell) return '';
+      const label = header || ('Item ' + (index + 1));
+      return '<div class="reply-table-field"><span class="reply-table-label">'
+        + formatInlineReply(label)
+        + '</span><div class="reply-table-value">'
+        + formatInlineReply(cell)
+        + '</div></div>';
+    }).join('');
+    return '<article class="reply-table-card">' + fields + '</article>';
+  }).join('');
+  return '<div class="reply-table-cards" role="group" aria-label="Table information shown as cards">' + cards + '</div>';
+}
+
 function formatReply(raw) {
-  // Some models return HTML-style formatting tags instead of Markdown.
-  // Convert only these known formatting tags; escape all other HTML below.
+  // Convert only known presentation tags; keep all other HTML escaped.
   const normalized = String(raw).replace(/\\([*_~])/g, '$1')
     .replace(/<\s*(strong|b)\s*>/gi, '**')
     .replace(/<\s*\/\s*(strong|b)\s*>/gi, '**')
@@ -1013,8 +1074,35 @@ function formatReply(raw) {
     .replace(/<\s*\/\s*li\s*>/gi, '')
     .replace(/<\s*\/?\s*(ul|ol)\s*>/gi, '\n');
 
-  return escapeHtml(normalized)
-    .replace(/`([^`]+)`/g, '<code>$1</code>')
+  const lines = normalized.split('\n');
+  const tableBlocks = [];
+  const formattedLines = [];
+
+  for (let i = 0; i < lines.length; i++) {
+    const headers = parseMarkdownTableRow(lines[i]);
+    const divider = i + 1 < lines.length ? parseMarkdownTableRow(lines[i + 1]) : null;
+    const isDivider = divider && divider.length >= 2
+      && divider.every(cell => /^:?-{3,}:?$/.test(cell.replace(/\s/g, '')));
+
+    if (headers && isDivider) {
+      const rows = [];
+      i += 2;
+      while (i < lines.length) {
+        const row = parseMarkdownTableRow(lines[i]);
+        if (!row) break;
+        rows.push(row);
+        i++;
+      }
+      i--;
+      const blockIndex = tableBlocks.push(formatReplyTableCards(headers, rows)) - 1;
+      formattedLines.push('@@REPLYTABLE' + blockIndex + '@@');
+    } else {
+      formattedLines.push(lines[i]);
+    }
+  }
+
+  const rendered = escapeHtml(formattedLines.join('\n'))
+    .replace(/\x60([^\x60]+)\x60/g, '<code>$1</code>')
     .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
     .replace(/~~(.+?)~~/g, '<s>$1</s>')
     .replace(/\*(.+?)\*/g, '<em>$1</em>')
@@ -1024,6 +1112,8 @@ function formatReply(raw) {
     .replace(/^[-•] (.+)$/gm, '• $1')
     .replace(/\n\n/g, '<br><br>')
     .replace(/\n/g, '<br>');
+
+  return rendered.replace(/@@REPLYTABLE(\d+)@@/g, (match, index) => tableBlocks[Number(index)] || '');
 }
 </script>
 </body>
